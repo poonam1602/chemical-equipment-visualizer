@@ -264,13 +264,21 @@ class MainWindow(QMainWindow):
     def load_demo(self):
         # Create demo data matching your CSV format
         data = {
-            'Equipment': [f'Reactor-{i}' for i in range(1, 11)] +
-                         [f'Pump-{i}' for i in range(1, 6)] +
-                         [f'Valve-{i}' for i in range(1, 6)],
-            'Type': ['Reactor'] * 10 + ['Pump'] * 5 + ['Valve'] * 5,
-            'Flowrate': np.random.uniform(100, 200, 20).round(1),
-            'Pressure': np.random.uniform(10, 30, 20).round(1),
-            'Temperature': np.random.uniform(50, 100, 20).round(1)
+            'Equipment Name': [
+                'Pump-1', 'Compressor-1', 'Valve-1', 'HeatExchanger-1',
+                'Pump-2', 'Valve-2', 'Reactor-1', 'Pump-3',
+                'Condenser-1', 'Compressor-2', 'HeatExchanger-2',
+                'Valve-3', 'Pump-4', 'Reactor-2', 'Condenser-2'
+            ],
+            'Type': [
+                'Pump', 'Compressor', 'Valve', 'HeatExchanger',
+                'Pump', 'Valve', 'Reactor', 'Pump',
+                'Condenser', 'Compressor', 'HeatExchanger',
+                'Valve', 'Pump', 'Reactor', 'Condenser'
+            ],
+            'Flowrate': [120, 95, 60, 150, 132, 58, 140, 125, 160, 100, 155, 62, 130, 145, 165],
+            'Pressure': [5.2, 8.4, 4.1, 6.2, 5.6, 4.0, 7.5, 5.3, 6.8, 8.0, 6.3, 4.2, 5.9, 7.2, 6.9],
+            'Temperature': [110, 95, 105, 130, 118, 102, 140, 115, 125, 98, 132, 107, 119, 138, 128]
         }
 
         self.current_df = pd.DataFrame(data)
@@ -278,10 +286,10 @@ class MainWindow(QMainWindow):
         self.display_summary(self.current_df)
         self.display_charts(self.current_df)
 
-        self.status_label.setText("✅ Demo data loaded (20 records)")
+        self.status_label.setText("✅ Demo data loaded (15 records)")
         self.tabs.setCurrentWidget(self.table_tab)
 
-        QMessageBox.information(self, "Demo Data", "20 demo records loaded successfully!")
+        QMessageBox.information(self, "Demo Data", "15 demo records loaded successfully!")
 
     def display_table(self, df):
         self.table_widget.setRowCount(df.shape[0])
@@ -295,15 +303,33 @@ class MainWindow(QMainWindow):
             'Valve': '#ccccff',
             'Filter': '#ffffcc',
             'Mixer': '#ffccff',
-            'HeatExch': '#ccffff',
-            'Compress': '#ccff99',
+            'HeatExchanger': '#ccffff',
+            'Compressor': '#ccff99',
             'Separator': '#99ccff',
             'Cooler': '#ffcc99',
-            'Heater': '#ff9999'
+            'Heater': '#ff9999',
+            'Condenser': '#d4f1f9'
         }
 
         # Get column names as list
         columns = df.columns.tolist()
+
+        # Find type column
+        type_col = None
+        for col in columns:
+            if 'type' in str(col).lower():
+                type_col = col
+                break
+
+        # Find numeric columns for highlighting
+        flowrate_col = None
+        temp_col = None
+        for col in columns:
+            col_lower = str(col).lower()
+            if 'flow' in col_lower or 'rate' in col_lower:
+                flowrate_col = col
+            elif 'temp' in col_lower:
+                temp_col = col
 
         for i in range(df.shape[0]):  # For each row
             for j in range(df.shape[1]):  # For each column
@@ -311,21 +337,21 @@ class MainWindow(QMainWindow):
                 item_text = str(value) if not pd.isna(value) else ""
                 item = QTableWidgetItem(item_text)
 
-                # Apply color based on equipment type (for Type column)
+                # Apply color based on equipment type
                 col_name = columns[j]
-                if col_name == 'Type' and value in type_colors:
+                if type_col and col_name == type_col and value in type_colors:
                     item.setBackground(QColor(type_colors[value]))
 
                 # Highlight high/low values for numeric columns
-                if col_name == 'Flowrate' and isinstance(value, (int, float)):
+                if flowrate_col and col_name == flowrate_col and isinstance(value, (int, float)):
                     if value > 150:
-                        item.setForeground(QColor('#cf1322'))  # Red
+                        item.setForeground(QColor('#cf1322'))  # Red for high
                     elif value < 50:
-                        item.setForeground(QColor('#389e0d'))  # Green
+                        item.setForeground(QColor('#389e0d'))  # Green for low
 
-                if col_name == 'Temperature' and isinstance(value, (int, float)):
-                    if value > 90:
-                        item.setBackground(QColor('#fff1f0'))  # Light red
+                if temp_col and col_name == temp_col and isinstance(value, (int, float)):
+                    if value > 130:
+                        item.setBackground(QColor('#fff1f0'))  # Light red for high temp
 
                 self.table_widget.setItem(i, j, item)
 
@@ -338,9 +364,23 @@ class MainWindow(QMainWindow):
         summary += f"📁 Total Records: {len(df):,}\n"
         summary += f"📂 File: {self.file_path or 'Demo Data'}\n\n"
 
+        # Find columns
+        def find_column(df, keywords):
+            for keyword in keywords:
+                for col in df.columns:
+                    if keyword.lower() in str(col).lower():
+                        return col
+            return None
+
+        equipment_col = find_column(df, ['equipment', 'equipment name', 'name'])
+        type_col = find_column(df, ['type', 'equipment type'])
+        flowrate_col = find_column(df, ['flowrate', 'flow rate', 'flow'])
+        pressure_col = find_column(df, ['pressure', 'press'])
+        temp_col = find_column(df, ['temperature', 'temp'])
+
         # Equipment Type Distribution
-        if 'Type' in df.columns:
-            type_counts = df['Type'].value_counts()
+        if type_col:
+            type_counts = df[type_col].value_counts()
             summary += "🏷️ EQUIPMENT TYPES:\n"
             for equip_type, count in type_counts.items():
                 percentage = (count / len(df)) * 100
@@ -359,13 +399,17 @@ class MainWindow(QMainWindow):
                     summary += f"    Avg: {df[col].mean():.2f}\n"
                     summary += f"    Std: {df[col].std():.2f}\n"
 
-        # Missing values
-        missing = df.isnull().sum()
-        if missing.sum() > 0:
-            summary += "\n⚠️ MISSING VALUES:\n"
-            for col in df.columns:
-                if missing[col] > 0:
-                    summary += f"  • {col}: {missing[col]} missing\n"
+        # Column information
+        summary += "\n📋 COLUMN INFORMATION:\n"
+        for col in df.columns:
+            dtype = str(df[col].dtype)
+            non_null = df[col].count()
+            total = len(df)
+            missing = total - non_null
+            summary += f"  • {col} ({dtype}): {non_null}/{total} non-null"
+            if missing > 0:
+                summary += f", {missing} missing"
+            summary += "\n"
 
         self.summary_text.setText(summary)
 
@@ -376,7 +420,7 @@ class MainWindow(QMainWindow):
             if widget:
                 widget.deleteLater()
 
-        if df.empty or 'Type' not in df.columns:
+        if df.empty:
             # Show message if no data
             label = QLabel("No data available for charts. Load CSV or Demo Data first.")
             label.setAlignment(Qt.AlignCenter)
@@ -384,63 +428,82 @@ class MainWindow(QMainWindow):
             self.chart_layout.addWidget(label)
             return
 
+        # Find column names
+        def find_col(df, keywords):
+            for keyword in keywords:
+                for col in df.columns:
+                    if keyword.lower() in str(col).lower():
+                        return col
+            return None
+
+        equipment_col = find_col(df, ['equipment', 'equipment name', 'name'])
+        type_col = find_col(df, ['type', 'equipment type'])
+        flowrate_col = find_col(df, ['flowrate', 'flow rate', 'flow'])
+        pressure_col = find_col(df, ['pressure', 'press'])
+        temp_col = find_col(df, ['temperature', 'temp'])
+
         # Create figure
         fig = Figure(figsize=(10, 8))
 
         # Plot 1: Equipment Type Distribution (Bar chart)
         ax1 = fig.add_subplot(221)
-        type_counts = df['Type'].value_counts()
-        colors = plt.cm.Set3(np.linspace(0, 1, len(type_counts)))
-        bars = ax1.bar(type_counts.index, type_counts.values, color=colors)
-        ax1.set_title('Equipment Type Distribution', fontweight='bold')
-        ax1.set_xlabel('Equipment Type')
-        ax1.set_ylabel('Count')
-        ax1.tick_params(axis='x', rotation=45)
+        if type_col:
+            type_counts = df[type_col].value_counts()
+            colors = plt.cm.Set3(np.linspace(0, 1, len(type_counts)))
+            bars = ax1.bar(type_counts.index, type_counts.values, color=colors)
+            ax1.set_title('Equipment Type Distribution', fontweight='bold')
+            ax1.set_xlabel('Equipment Type')
+            ax1.set_ylabel('Count')
+            ax1.tick_params(axis='x', rotation=45)
 
-        # Add count labels on bars
-        for bar, count in zip(bars, type_counts.values):
-            height = bar.get_height()
-            ax1.text(bar.get_x() + bar.get_width() / 2., height,
-                     f'{count}', ha='center', va='bottom')
+            # Add count labels on bars
+            for bar, count in zip(bars, type_counts.values):
+                height = bar.get_height()
+                ax1.text(bar.get_x() + bar.get_width() / 2., height,
+                         f'{count}', ha='center', va='bottom')
 
         # Plot 2: Flowrate Distribution (Histogram)
-        if 'Flowrate' in df.columns:
+        if flowrate_col:
             ax2 = fig.add_subplot(222)
-            ax2.hist(df['Flowrate'].dropna(), bins=15, edgecolor='black', alpha=0.7, color='skyblue')
+            ax2.hist(df[flowrate_col].dropna(), bins=10, edgecolor='black', alpha=0.7, color='skyblue')
             ax2.set_title('Flowrate Distribution', fontweight='bold')
-            ax2.set_xlabel('Flowrate')
+            ax2.set_xlabel(flowrate_col)
             ax2.set_ylabel('Frequency')
-            if len(df['Flowrate'].dropna()) > 0:
-                ax2.axvline(df['Flowrate'].mean(), color='red', linestyle='dashed', linewidth=2)
-                ax2.text(df['Flowrate'].mean() * 1.05, ax2.get_ylim()[1] * 0.9,
-                         f'Mean: {df["Flowrate"].mean():.1f}', color='red')
+            if len(df[flowrate_col].dropna()) > 0:
+                mean_val = df[flowrate_col].mean()
+                ax2.axvline(mean_val, color='red', linestyle='dashed', linewidth=2)
+                ax2.text(mean_val * 1.05, ax2.get_ylim()[1] * 0.9,
+                         f'Mean: {mean_val:.1f}', color='red')
 
         # Plot 3: Pressure vs Temperature (Scatter)
-        if 'Pressure' in df.columns and 'Temperature' in df.columns:
+        if pressure_col and temp_col:
             ax3 = fig.add_subplot(223)
 
-            # Color by equipment type
-            unique_types = df['Type'].unique()
-            colors = plt.cm.tab10(np.linspace(0, 1, len(unique_types)))
-            color_map = {t: colors[i] for i, t in enumerate(unique_types)}
+            if type_col:
+                # Color by equipment type
+                unique_types = df[type_col].unique()
+                colors = plt.cm.tab10(np.linspace(0, 1, len(unique_types)))
 
-            for equip_type in unique_types:
-                mask = df['Type'] == equip_type
-                if mask.any():
-                    ax3.scatter(df.loc[mask, 'Pressure'],
-                                df.loc[mask, 'Temperature'],
-                                label=equip_type, alpha=0.7, s=50)
+                for i, equip_type in enumerate(unique_types):
+                    mask = df[type_col] == equip_type
+                    if mask.any():
+                        ax3.scatter(df.loc[mask, pressure_col],
+                                    df.loc[mask, temp_col],
+                                    label=equip_type, alpha=0.7, s=50, color=colors[i])
+                ax3.legend(bbox_to_anchor=(1.05, 1), loc='upper left')
+            else:
+                # No type column, use single color
+                ax3.scatter(df[pressure_col], df[temp_col], alpha=0.7, s=50, color='blue')
 
             ax3.set_title('Pressure vs Temperature', fontweight='bold')
-            ax3.set_xlabel('Pressure')
-            ax3.set_ylabel('Temperature')
-            ax3.legend(bbox_to_anchor=(1.05, 1), loc='upper left')
+            ax3.set_xlabel(pressure_col)
+            ax3.set_ylabel(temp_col)
             ax3.grid(True, alpha=0.3)
 
         # Plot 4: Average values by equipment type
         ax4 = fig.add_subplot(224)
-        if 'Type' in df.columns and 'Flowrate' in df.columns:
-            avg_by_type = df.groupby('Type')['Flowrate'].mean().sort_values()
+        if type_col and flowrate_col:
+            avg_by_type = df.groupby(type_col)[flowrate_col].mean().sort_values()
             if not avg_by_type.empty:
                 bars = ax4.barh(range(len(avg_by_type)), avg_by_type.values, color='lightgreen')
                 ax4.set_title('Average Flowrate by Equipment Type', fontweight='bold')
